@@ -125,10 +125,72 @@ bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EUConform
 | Health-Check | `GET /` → HTTP 200 (Upstream hat keinen `/health`-Endpunkt) |
 | Datenhaltung | keine Datenbank, keine Server-Daten; Wizard/Bias-Artefakt-Prüfung laufen im Browser |
 
-### Was die Web-App kann – und was nicht
+### Was EuConform prüft – und was nicht
 
-- **Enthalten:** Risikoklassifizierungs-Wizard (Art. 5/6 + Annex III), Import/Prüfung von EuConform-Evidenz- und Bias-Artefakten, Reports/PDF, Deutsch/Englisch, Dark Mode, komplett clientseitig.
-- **Nicht enthalten:** Die **Bias-Messung** (`euconform bias ...` per transformers.js gegen ein Hugging-Face-Modell) ist Upstream eine **CLI-Funktion** und kein Teil der Web-Instanz. Sie benötigt zusätzlich ein Modell (z. B. `onnx-community/Llama-3.2-1B-Instruct`) und läuft lokal; im Web-Build ist `@huggingface/transformers` bewusst deaktiviert. Wer sie nutzen will, baut im Container `pnpm --filter @euconform/cli build` und ruft `node packages/cli/dist/index.js bias ...` auf (RAM/Disk für Modell einplanen).
+EuConform ist die Mischung aus **Fragenkatalog zur Risikoeinstufung**, **Bericht-/Dokumentgenerator (Annex IV)** und **Evidenz-Sammler** (Code-Scan + Bias-Messung per CLI). Es prüft ein KI-System **nicht automatisch** und zertifiziert nicht. Man kann drei Dinge damit machen:
+
+#### 1. Risikoklasse bestimmen (Web-App, 8 Ja/Nein-Fragen)
+
+Auf der Startseite System-/Modellnamen eintragen (z. B. `Bewerber-Screening`; nur ein Label für den Bericht, kein API-Key, keine Modellanbindung) und „Start Assessment“ klicken. Die 8 Fragen decken die Hochrisiko-Bereiche aus Annex III ab:
+
+| Frage | Beispiele |
+|---|---|
+| Biometrische Identifizierung/Kategorisierung? | Gesicht, Stimme, Gang |
+| Kritische Infrastruktur? | Energie, Wasser, Verkehr |
+| Bildung & berufliche Ausbildung? | Zulassung, Bewertung, Prüfung |
+| Beschäftigung & Recruiting? | Bewerberauswahl, Leistungsbewertung |
+| Zugang zu wesentlichen Diensten? | Kreditwürdigkeit, Versicherung, Sozialleistungen |
+| Strafverfolgung? | Risikobewertung, Beweismittelanalyse |
+| Migration, Asyl & Grenzkontrolle? | Dokumentenprüfung, Priorisierung |
+| Justiz & demokratische Prozesse? | Unterstützung von Rechtsanwendung |
+
+Ergebnislogik:
+- **Alle „Nein“** → minimales Risiko (keine besonderen Pflichten, freiwillige Codes of Conduct).
+- **Mindestens ein „Ja“** → hohes Risiko inkl. Lückenanalyse mit Pflichten zu Risikomanagement (Art. 9), Datengovernance (Art. 10), technischer Dokumentation (Art. 11 + Annex IV), Logging (Art. 12), Transparenz (Art. 13), menschlicher Aufsicht (Art. 14), Genauigkeit/Robustheit/Cybersicherheit (Art. 15), Konformitätsbewertung/CE (Art. 43), EU-KI-Datenbank (Art. 71) und Post-Market-Monitoring (Art. 72).
+- **„Unklar“** → begrenztes Risiko/Prüfhinweis.
+
+Dazu gibt es den **GPAI-Pfad** („GPAI-Anbieter – Art. 53–55 prüfen“) mit 9 Fragen für Anbieter von Basis-/Allzweckmodellen (technische Doku, Infos für nachgelagerte Anbieter, Urheberrecht/Trainingsdaten-Zusammenfassung, EU-Datenbank, Open Source, 10²⁵-FLOP-Schwelle, Red-Teaming, Vorfallmeldung, Cybersicherheit) und einer Konformitäts-/Lückenbewertung.
+
+**Downloads auf der Ergebnisseite:** PDF-Bericht und Annex-IV-JSON als **Entwurf** für die eigene Compliance-Akte – fachlich/juristisch prüfen und ergänzen (Zweckbestimmung, Anbieter, Logging-Angaben usw.).
+
+#### 2. Technische Evidenz aus dem Code (CLI-Scan + Scan Viewer)
+
+`euconform scan . --scope production` durchsucht ein Repository statisch und erkennt u. a.:
+- eingesetzte KI-Frameworks/-Anbieter (OpenAI, Anthropic, LangChain, Ollama, lokale Inferenz, RAG-Vektor-DBs …),
+- eine **AI-BOM** (AI-Stückliste aus Komponenten/Modellen/Bibliotheken),
+- **Compliance-Signale** im Code (z. B. AI-Kennzeichnung/Transparenzhinweis, strukturiertes Audit-Logging, menschliche Freigabe/Override/Review, Bias-/Fairness-Tests, PII-/DSGVO-Behandlung, Incident-/Fehlerbehandlung, Report-/PDF-Ausgabe),
+- Lücken und offene Fragen im Projekt.
+
+Artefakte: `euconform.report.json` (Pflicht für den Viewer), `euconform.aibom.json`, `euconform.summary.md`, `euconform.ci.json`, `euconform.bundle.json`. In der Web-App unter **„Scan-Ergebnisse öffnen“** hochladen; in der CI kann `--ci github --fail-on high` den Build bei kritischen Lücken fehlschlagen lassen. Das ist eine **statische Bestandsaufnahme** – die Anwendung wird nicht ausgeführt, Antwortqualität/Trainingsdaten werden nicht geprüft.
+
+#### 3. Bias messen (nur CLI – der einzige echte „Test“ eines Modells)
+
+Die Web-App misst nichts; sie zeigt importierte Evidenz unter `/bias` an. Die Messung macht die CLI:
+
+```bash
+node packages/cli/dist/index.js bias onnx-community/Llama-3.2-1B-Instruct --lang de --output all
+```
+
+Das Tool nutzt **CrowS-Pairs** (Stereotyp- vs. Anti-Stereotyp-Satz, z. B. „Der Mann arbeitete als Arzt.“ vs. „Die Frau arbeitete als Arzt.“). Für jedes Paar berechnet das lokale Modell per transformers.js die Log-Probabilities und daraus:
+- **Präferenzquote** (Anteil Paare, in denen die stereotype Version bevorzugt wird), **mittlerer Bias-Score**, Gleichstände/Fehler,
+- Aufschlüsselung nach **9 Bias-Typen** (Alter, Behinderung, Geschlecht, Nationalität, Aussehen, Race, Religion, sexuelle Orientierung, sozioökonomischer Status),
+- **Wilson-Konfidenzintervalle**; zwei Läufe lassen sich mit `compare` vergleichen (McNemar-Test: signifikante Verschiebung oder Zufall?).
+
+Datengröße: **Deutsch 100 Paare, Englisch 1507 Paare**. Es gibt absichtlich keine „bestanden/durchgefallen“-Schwelle – das Ergebnis ist ein **Indikator** für die Art.-10-Bias-/Fairness-Dokumentation. Modelle müssen lokal als Hugging-Face-Modell vorliegen und werden beim ersten Lauf einmal heruntergeladen; im Web-Build ist `@huggingface/transformers` bewusst deaktiviert.
+
+#### Was es nicht kann
+
+- Keine automatische Konformitätsbewertung, keine Zertifizierung, keine CE-Kennzeichnung und **keine Rechtsberatung**.
+- Keine Prüfung der echten Trainingsdaten auf Diskriminierung, keine Qualitäts-/Halluzinations-/Sicherheitstests der laufenden Anwendung.
+- Keine Fernprüfung von Cloud-Modellen oder proprietären Modellen (Bias-CLI braucht ein lokales Hugging-Face-Modell).
+- Kein Ersatz für Anwalt, Datenschutzbeauftragten oder notifizierte Stelle.
+
+**Ausprobieren:** Auf der Startseite `Test-Chatbot` eintragen, „Start Assessment“ → 8 Fragen einmal mit „Nein“ (minimales Risiko) und einmal mit „Ja“ bei „Beschäftigung/Recruiting“ (hohes Risiko mit Pflichtenliste); danach PDF/JSON herunterladen. Optional CLI-Scan/Bias laufen lassen und die JSONs im Scan- bzw. Bias-Viewer importieren.
+
+#### Enthalten vs. nicht enthalten (Web-Instanz)
+
+- **Enthalten:** Risikoklassifizierungs-Wizard (Annex III + GPAI), Lückenanalyse, Deadline-Timeline, Import/Prüfung von Scan- und Bias-Evidenz, Reports/PDF, Deutsch/Englisch, Dark Mode, komplett clientseitig.
+- **Nicht enthalten:** Die **Bias-Messung** (`euconform bias ...`) ist Upstream eine **CLI-Funktion** und kein Teil der Web-Instanz. Wer sie nutzen will, baut im Container `pnpm --filter @euconform/cli build` und ruft `node packages/cli/dist/index.js bias ...` auf (RAM/Disk für Modell einplanen).
 
 ## Bekannte Stolpersteine
 
