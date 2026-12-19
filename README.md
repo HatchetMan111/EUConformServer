@@ -1,5 +1,7 @@
 # EUConformServer
 
+GitHub: https://github.com/HatchetMan111/EUConformServer
+
 One-Click-Installer für **[EuConform](https://github.com/Hiepler/EuConform)** (MIT/EUPL-1.2) auf **Proxmox VE** – ein Open-Source-Toolkit für EU-AI-Act-Compliance (Risikoklassifizierung nach Art. 5/6/Annex III, Evidence-Format, Bias-Evidenz-Prüfung).
 
 Der Installer legt einen unprivilegierten LXC-Container (Debian 13/12) an, installiert Node.js 24 + pnpm 10.19.0, klont und baut die Next.js-16-Web-App, richtet sie als systemd-Service unter dem Systemuser `euconform` ein und verifiziert die Web-UI per HTTP.
@@ -130,6 +132,7 @@ bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EUConform
 
 ## Bekannte Stolpersteine
 
+- **Erstinstallation dauert 5–10 Minuten:** apt/NodeSource, `pnpm install` über ~530 Pakete (~1,5 GB, inkl. `onnxruntime-node`) und der Next.js-Build (~45 s). In der Proxmox-Konsole einfach laufen lassen; bei SSH-Ausführung keinen zu knappen Client-Timeout setzen.
 - **Kein `/health`:** Der Installer prüft `/` auf HTTP 200; die Seite ist statisch vorgerendert und antwortet nach dem Build in ~1 s.
 - **Build braucht RAM:** 4 GB Default; bei 2 GB kann `next build` abbrechen. `--memory 4096` (oder mehr) verwenden.
 - **NodeSource nötig:** Debian 13 liefert kein Node ≥ 22; der Installer nutzt `https://deb.nodesource.com/setup_24.x` (braucht Internet beim Install/Update).
@@ -142,7 +145,10 @@ bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EUConform
 ## Verifikation
 
 - **Mock-Harness:** `bash harness/run.sh` → **139 Assertions / 26 Cases grün** (frische Installation, Custom-Optionen, Storage-/Template-Fallback, belegte IDs (CT/VM), Update per ID/Hostname/Version/Port, gestoppter CT, Status, Uninstall-Schutz, Health-Fehlerkette, `bash -c`-`$0`-Optionsübergabe, interaktive Pfade).
-- **Echter Lauf auf Proxmox VE 9.1.1 (ProxSmartHome, 19.12.2026):** CT 104 (`euconform`, Debian 13, 2 vCPU / 4096 MB / 10 GB auf `local-lvm`), Install → HTTP 200 auf `http://10.120.1.47:3001/` (`/` und `/bias`), `--status` grün, `--update` grün (Version `b4d02b7`), Reboot-Test grün (`onboot: 1`, Service aktiv, HTTP 200).
+- **Echter Lauf auf Proxmox VE 9.1.1 (ProxSmartHome, 19.12.2026), über den veröffentlichten GitHub-One-Liner** (`https://raw.githubusercontent.com/HatchetMan111/EUConformServer/main/install/euconform.sh`):
+  - Frische Installation ab leerem Zustand in Test-CT 112 (`euconform`, Debian 13, 2 vCPU / 4096 MB / 10 GB auf `local-lvm`): RC=0, HTTP 200 auf `/` und `/bias`, Reboot-Test grün (`onboot: 1`, Service aktiv, HTTP 200), danach per One-Liner `--uninstall` sauber entfernt.
+  - Live-Instanz **CT 104** (`euconform`, `http://10.120.1.47:3001/`): `--update` und `--status` über den GitHub-One-Liner grün (Version `b4d02b7`, Git-Ref `main`); auch ein Reboot-Test war grün (`onboot: 1`, Service aktiv, HTTP 200).
+  - Hinweis: Die erste Testinstallation in CT 112 lief in der Proxmox-Konsole in einem Rutsch durch; ein zu knapper SSH-Client-Timeout (580 s) hatte zuvor nur den Build abgebrochen – das Script selbst hat keinen Timeout.
 
 ## Repo-Struktur
 
