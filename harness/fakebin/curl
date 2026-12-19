@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Mock-curl für den EuConform-Harness (nur Host-Health-Check).
+set -u
+STATE="${HARNESS_STATE:?HARNESS_STATE fehlt}"
+printf '%s\n' "$*" >> "$STATE/curl-calls.log"
+code=200
+if [[ "${HARNESS_HEALTH_FAIL:-0}" == "1" ]]; then
+  code=000
+fi
+out="/dev/null"
+fmt=""
+while (($#)); do
+  case "$1" in
+    -o)          out="${2:-/dev/null}"; shift 2 ;;
+    -w)          fmt="${2:-}"; shift 2 ;;
+    --max-time)  shift 2 ;;
+    -s|-f|-S|-sS|-fsS|-fs) shift ;;
+    http*)       shift ;;
+    *)           shift ;;
+  esac
+done
+if [[ -n "$fmt" ]]; then
+  printf '%s' "${fmt//\%\{http_code\}/$code}"
+else
+  if [[ "$code" == "200" && "$out" != "/dev/null" ]]; then
+    printf 'EuConform mock\n' > "$out"
+  fi
+fi
+[[ "$code" == "200" ]] && exit 0 || exit 7

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Mock-pveam für den EuConform-Harness.
+set -u
+STATE="${HARNESS_STATE:?HARNESS_STATE fehlt}"
+printf '%s\n' "$*" >> "$STATE/pveam-calls.log"
+cmd="${1:-}"
+shift || true
+case "$cmd" in
+  update)
+    exit 0
+    ;;
+  available)
+    arch="${HARNESS_ARCH:-amd64}"
+    printf 'SECTION  NAME\n'
+    if [[ "${HARNESS_ONLY_12:-0}" != "1" ]]; then
+      printf 'system   debian-13-standard_13.6-1_%s.tar.zst\n' "$arch"
+    fi
+    printf 'system   debian-12-standard_12.12-1_%s.tar.zst\n' "$arch"
+    exit 0
+    ;;
+  download)
+    tpl="${2:-}"
+    mkdir -p "$STATE/templates"
+    : > "$STATE/templates/$tpl"
+    exit 0
+    ;;
+  list)
+    printf 'NAME                                      SIZE VOLID\n'
+    if [[ -d "$STATE/templates" ]]; then
+      for f in "$STATE"/templates/*; do
+        [[ -f "$f" ]] || continue
+        tpl=$(basename "$f")
+        printf 'local:vztmpl/%s 100M\n' "$tpl"
+      done
+    fi
+    exit 0
+    ;;
+esac
+exit 0

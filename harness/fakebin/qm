@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Mock-qm für den EuConform-Harness.
+set -u
+STATE="${HARNESS_STATE:?HARNESS_STATE fehlt}"
+printf '%s\n' "$*" >> "$STATE/qm-calls.log"
+case "${1:-}" in
+  list)
+    printf '      VMID NAME                 STATUS     MEM(MB)    BOOTDISK(GB) PID\n'
+    if [[ -n "${HARNESS_QM_OCCUPIED:-}" ]]; then
+      printf '       %s occupied-vm          running    1024       10          12345\n' "$HARNESS_QM_OCCUPIED"
+    fi
+    exit 0
+    ;;
+  status)
+    if [[ -n "${HARNESS_QM_OCCUPIED:-}" && "${2:-}" == "$HARNESS_QM_OCCUPIED" ]]; then
+      echo "status: running"
+      exit 0
+    fi
+    exit 2
+    ;;
+esac
+exit 2

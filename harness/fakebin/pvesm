@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Mock-pvesm für den EuConform-Harness.
+set -u
+STATE="${HARNESS_STATE:?HARNESS_STATE fehlt}"
+printf '%s\n' "$*" >> "$STATE/pvesm-calls.log"
+if [[ "${1:-}" == "status" ]]; then
+  printf 'Name             Type     Status           Total            Used       Available        %%\n'
+  if [[ "${HARNESS_ONLY_DIR:-0}" != "1" ]]; then
+    printf 'local-lvm        lvmthin  active       500000000      100000000      400000000   20.00%%\n'
+  fi
+  printf 'local            dir      active       100000000       20000000       80000000   20.00%%\n'
+fi
+exit 0

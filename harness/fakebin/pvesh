@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Mock-pvesh für den EuConform-Harness.
+set -u
+STATE="${HARNESS_STATE:?HARNESS_STATE fehlt}"
+printf '%s\n' "$*" >> "$STATE/pvesh-calls.log"
+case "$*" in
+  *"/cluster/nextid"*) echo "${HARNESS_NEXT_ID:-200}" ;;
+esac
+exit 0

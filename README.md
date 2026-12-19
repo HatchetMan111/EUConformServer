@@ -1,0 +1,161 @@
+# EuConform-Proxmox
+
+One-Click-Installer für **[EuConform](https://github.com/Hiepler/EuConform)** (MIT/EUPL-1.2) auf **Proxmox VE** – ein Open-Source-Toolkit für EU-AI-Act-Compliance (Risikoklassifizierung nach Art. 5/6/Annex III, Evidence-Format, Bias-Evidenz-Prüfung).
+
+Der Installer legt einen unprivilegierten LXC-Container (Debian 13/12) an, installiert Node.js 24 + pnpm 10.19.0, klont und baut die Next.js-16-Web-App, richtet sie als systemd-Service unter dem Systemuser `euconform` ein und verifiziert die Web-UI per HTTP.
+
+## Installation (auf dem Proxmox-Host als root)
+
+```bash
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)"
+```
+
+Mit Optionen direkt hinter dem schließenden Anführungszeichen:
+
+```bash
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)" --id 104 --memory 4096 --port 3001
+```
+
+Nicht-interaktiv (Automation):
+
+```bash
+CTID=104 CPU=2 RAM=4096 DISK=10 STORAGE=local-lvm \
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)" --non-interactive
+```
+
+> **Hinweis:** Das Script ist selbstständig und verwendet kein Docker. Es ist für Proxmox VE 8/9 gedacht. Vorher Backup/Snapshot der bestehenden CTs/VMs bzw. der PVE-Konfiguration anlegen.
+
+## Was das Script tut
+
+1. Fragt (interaktiv) CT-ID, vCPU, RAM, Disk, unprivileged, Web-Port, optional statische IP + Gateway und Root-Passwort ab (Defaults in Klammern).
+2. Wählt automatisch einen Storage mit `rootdir`-Unterstützung – Thin-Pools (`lvmthin`, `zfspool`, `btrfs`) werden bevorzugt.
+3. Lädt das neueste `debian-13-standard`-Template (Fallback `debian-12`) passend zur Host-Architektur via `pveam`.
+4. Erstellt einen unprivilegierten Container mit `nesting=1,keyctl=1`, `onboot=1`, startet ihn und wartet auf die IPv4-Adresse.
+5. Installiert im Container `ca-certificates`, `curl`, `gnupg`, `git`, Node.js 24 (NodeSource) und pnpm 10.19.0 (exakt die Upstream-CI-Version).
+6. Legt den Systemuser `euconform` (`/var/lib/euconform`) an, klont `https://github.com/Hiepler/EuConform.git` (Default-Ref `main`) nach `/opt/euconform` und baut die Web-App als `euconform`:
+   ```bash
+   pnpm install --frozen-lockfile
+   pnpm --filter @euconform/web... build
+   ```
+7. Schreibt `/etc/euconform/install.conf` (`APP_PORT`, `REPO_REF`) und die systemd-Unit `euconform.service` (`next start -H 0.0.0.0 -p <Port>`, `Restart=always`, `NoNewPrivileges=true`).
+8. Verifiziert `systemctl is-active euconform` und `HTTP 200` auf `http://<CT-IP>:<Port>/` und zeigt die Zusammenfassung (URL, CTID, Ressourcen, Version, Root-Passwort einmalig, Update-/Status-/Uninstall-Kommandos).
+
+## Ressourcen
+
+| Lastprofil | vCPU | RAM | Disk |
+|---|---|---|---|
+| EuConform (Next.js-Build + Laufzeit) | 2 | 4096 MB | 10 GB |
+
+- **RAM 4 GB** ist Default, weil der Next.js-Webpack-Build (zusammen mit `pnpm install` der ~1,5 GB `node_modules`) Luft braucht; 2 GB können beim Build OOM werden. Swap-Default: 2048 MB.
+- **Disk 10 GB** deckt Debian-Template, Node/pnpm, Git-Checkout, `node_modules` (~1,5 GB, hartgelinkt im pnpm-Store) und den Next.js-Build (~160 MB) ab.
+- Laufzeit selbst ist leichtgewichtig (nur `next start` als Client-App); es gibt keine Datenbank und keine Server-Daten.
+
+## Optionen
+
+```
+Aktion (ohne Angabe = Installation):
+  --update           Vorhandene Installation aktualisieren (Git-Ref + Build + Service)
+  --uninstall        Container samt Installation löschen (pct destroy --purge)
+  --status           Status der Installation anzeigen
+  --debug            Bash-Trace (set -x) für vollständige Fehlersuche
+  --non-interactive  Keine Rückfragen, Defaults + Umgebungsvariablen verwenden
+  --yes              Bestätigung bei --uninstall überspringen
+  -h, --help         Hilfe
+
+Container:
+  --id ID            Container-ID (Default: pvesh nextid)
+  --storage NAME     Storage fürs rootfs (Default: automatisch, Thin-Pool bevorzugt)
+  --rootfs GB        Disk-Größe in GB (Default: 10)
+  --cores N          vCPUs (Default: 2)
+  --memory MB        RAM in MB (Default: 4096)
+  --swap MB          Swap in MB (Default: 2048)
+  --bridge BR        Netzwerk-Bridge (Default: vmbr0)
+  --ip CIDR          Statt DHCP, z. B. 192.168.1.50/24 (+ --gateway 192.168.1.1)
+  --gateway GW       Gateway für statische IP
+  --password PW      Root-Passwort des CTs (Default: automatisch generiert)
+  --privileged       Privileged Container (nicht empfohlen)
+
+EuConform:
+  --port PORT        Web-Port im Container (Default: 3001, nur >= 1024)
+  --version REF      Upstream-Git-Ref pinnen (Branch oder Tag, Default: main)
+```
+
+Umgebungsvariablen: `CTID CPU RAM DISK SWAP UNPRIV BRIDGE STATIC_IP GATEWAY STORAGE CT_PASSWORD PORT VERSION`
+
+## Nach dem Paste – Schritt für Schritt
+
+1. Das Script prüft Root-Rechte und `pct`, zeigt die Abfragen (oder nutzt bei `--non-interactive` die Env-Werte/Defaults).
+2. Template-Auswahl und Download nach `local` (vorhandenes Template wird wiederverwendet).
+3. Container wird erstellt und gestartet; die IP wird ermittelt.
+4. Node.js/pnpm werden installiert, EuConform wird geklont und gebaut (1–3 Minuten).
+5. systemd-Service wird aktiviert und gestartet, anschließend laufen Service- und HTTP-Check.
+6. Ausgabe der Zusammenfassung mit klickbarer URL, z. B. `http://10.120.1.47:3001/`. Die Web-UI ist sofort nutzbar – **kein Login**.
+
+## Update / Status / Deinstall
+
+```bash
+# Update (Git-Ref + pnpm install + Next.js-Build + Service-Restart)
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)" --update --id 104
+
+# Status (Container, Service, HTTP, Version)
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)" --status --id 104
+
+# Deinstallation (Container + alles darin, nicht umkehrbar)
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)" --uninstall --id 104 --yes
+```
+
+- `--update` ohne `--id` findet die Installation über den Hostnamen `euconform`.
+- `--status`/`--uninstall` ohne `--id` ebenfalls.
+- Beim Update werden gespeicherter Port und Git-Ref aus `/etc/euconform/install.conf` übernommen; `--port`/`--version` überschreiben sie.
+- Ein erneuter Installationsaufruf auf einen existierenden EuConform-Container bietet interaktiv ein Update an (non-interaktiv: klare Fehlermeldung mit `--update`-Hinweis).
+
+## Architektur
+
+| Komponente | Detail |
+|---|---|
+| Container | Debian 13/12, unprivileged, `nesting=1,keyctl=1`, `onboot=1` |
+| Laufzeit | Node.js 24 + pnpm 10.19.0 (Upstream-`packageManager`), kein Docker |
+| App-Verzeichnis | `/opt/euconform` (Git-Checkout), Build-Ausgabe in `/opt/euconform/apps/web/.next` |
+| Dienstuser | `euconform` (Systemuser, Home `/var/lib/euconform`, Shell `nologin`) |
+| Service | `euconform.service`, `ExecStart=/usr/bin/node /opt/euconform/apps/web/node_modules/next/dist/bin/next start -H 0.0.0.0 -p 3001` |
+| Konfiguration | `/etc/euconform/install.conf` (Port, Git-Ref) |
+| Port | 3001 (Upstream-Dev-Port; `next start` lauscht auf `0.0.0.0`) |
+| Health-Check | `GET /` → HTTP 200 (Upstream hat keinen `/health`-Endpunkt) |
+| Datenhaltung | keine Datenbank, keine Server-Daten; Wizard/Bias-Artefakt-Prüfung laufen im Browser |
+
+### Was die Web-App kann – und was nicht
+
+- **Enthalten:** Risikoklassifizierungs-Wizard (Art. 5/6 + Annex III), Import/Prüfung von EuConform-Evidenz- und Bias-Artefakten, Reports/PDF, Deutsch/Englisch, Dark Mode, komplett clientseitig.
+- **Nicht enthalten:** Die **Bias-Messung** (`euconform bias ...` per transformers.js gegen ein Hugging-Face-Modell) ist Upstream eine **CLI-Funktion** und kein Teil der Web-Instanz. Sie benötigt zusätzlich ein Modell (z. B. `onnx-community/Llama-3.2-1B-Instruct`) und läuft lokal; im Web-Build ist `@huggingface/transformers` bewusst deaktiviert. Wer sie nutzen will, baut im Container `pnpm --filter @euconform/cli build` und ruft `node packages/cli/dist/index.js bias ...` auf (RAM/Disk für Modell einplanen).
+
+## Bekannte Stolpersteine
+
+- **Kein `/health`:** Der Installer prüft `/` auf HTTP 200; die Seite ist statisch vorgerendert und antwortet nach dem Build in ~1 s.
+- **Build braucht RAM:** 4 GB Default; bei 2 GB kann `next build` abbrechen. `--memory 4096` (oder mehr) verwenden.
+- **NodeSource nötig:** Debian 13 liefert kein Node ≥ 22; der Installer nutzt `https://deb.nodesource.com/setup_24.x` (braucht Internet beim Install/Update).
+- **Kein Login:** Die Web-App hat keine Authentifizierung und keine Server-Daten. Nur im LAN betreiben; für Zugriff von außen Reverse Proxy mit Auth/TLS davorschalten, nicht direkt ins Internet stellen.
+- **Port < 1024:** Der Dienst läuft als Nicht-root; der Installer lehnt Ports unter 1024 ab.
+- **`@euconform/docs`/CLI werden nicht gebaut:** Der Installer baut gezielt `@euconform/web...` (Web + Workspace-Abhängigkeiten) statt des kompletten Monorepos.
+- **Rechtlicher Hinweis:** EuConform liefert technische Orientierung, **keine Rechtsberatung** und keine Konformitätsbewertung durch notifizierte Stellen.
+- **Proxmox-SSH-Locale-Warnungen:** `perl: warning: Setting locale failed` auf dem Host ist harmlos und kommt nicht vom Installer.
+
+## Verifikation
+
+- **Mock-Harness:** `bash harness/run.sh` → **139 Assertions / 26 Cases grün** (frische Installation, Custom-Optionen, Storage-/Template-Fallback, belegte IDs (CT/VM), Update per ID/Hostname/Version/Port, gestoppter CT, Status, Uninstall-Schutz, Health-Fehlerkette, `bash -c`-`$0`-Optionsübergabe, interaktive Pfade).
+- **Echter Lauf auf Proxmox VE 9.1.1 (ProxSmartHome, 19.12.2026):** CT 104 (`euconform`, Debian 13, 2 vCPU / 4096 MB / 10 GB auf `local-lvm`), Install → HTTP 200 auf `http://10.120.1.47:3001/` (`/` und `/bias`), `--status` grün, `--update` grün (Version `b4d02b7`), Reboot-Test grün (`onboot: 1`, Service aktiv, HTTP 200).
+
+## Repo-Struktur
+
+```
+EuConform-Proxmox/
+├── install/euconform.sh       # Host-Installer (Ziel des One-Liners)
+├── deploy/euconform.service   # systemd-Unit (Spiegel der im Installer erzeugten Unit)
+├── harness/run.sh             # Mock-Harness
+├── harness/fakebin/           # pct/pvesh/pveam/pvesm/qm/curl-Mocks
+├── README.md
+└── LICENSE
+```
+
+## Lizenz
+
+Installer eigener Code: MIT (siehe `LICENSE`). EuConform selbst steht unter MIT OR EUPL-1.2 (inkl. JSON-Schemas/Beispiele); die Dokumentation unter CC BY 4.0; das mitgelieferte CrowS-Pairs-Dataset unter CC BY-SA 4.0. Details im Upstream-Repo.

@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# Mock-pct für den EuConform-Harness (kein Proxmox nötig).
+set -u
+STATE="${HARNESS_STATE:?HARNESS_STATE fehlt}"
+CT_IP="${HARNESS_CT_IP:-10.120.5.42}"
+mkdir -p "$STATE/cts"
+printf '%s\n' "$*" >> "$STATE/pct-calls.log"
+
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+  status)
+    id="${1:-}"
+    if [[ -f "$STATE/cts/$id/status" ]]; then
+      printf 'status: %s\n' "$(cat "$STATE/cts/$id/status")"
+      exit 0
+    fi
+    printf "Configuration file 'nodes/pve/lxc/%s.conf' does not exist\n" "$id" >&2
+    exit 2
+    ;;
+  config)
+    id="${1:-}"
+    [[ -f "$STATE/cts/$id/hostname" ]] || exit 2
+    printf 'hostname: %s\n' "$(cat "$STATE/cts/$id/hostname")"
+    if [[ -f "$STATE/cts/$id/rootfs_path" ]]; then
+      printf 'rootfs: %s\n' "$(cat "$STATE/cts/$id/rootfs_path")"
+    fi
+    exit 0
+    ;;
+  list)
+    printf 'VMID       Status     Lock         Name\n'
+    for d in "$STATE"/cts/*/; do
+      [[ -d "$d" ]] || continue
+      id="$(basename "$d")"
+      printf '%s %s  %s\n' "$id" "$(cat "$d/status" 2>/dev/null || echo stopped)" "$(cat "$d/hostname" 2>/dev/null || echo '')"
+    done
+    exit 0
+    ;;
+  create)
+    id="${1:-}"
+    mkdir -p "$STATE/cts/$id"
+    hostname=""
+    rootfs=""
+    args=("$@")
+    i=0
+    while ((i < ${#args[@]})); do
+      case "${args[$i]}" in
+        --hostname) hostname="${args[$((i + 1))]:-}"; i=$((i + 2)) ;;
+        --rootfs)   rootfs="${args[$((i + 1))]:-}"; i=$((i + 2)) ;;
+        *)          i=$((i + 1)) ;;
+      esac
+    done
+    printf '%s\n' "$hostname" > "$STATE/cts/$id/hostname"
+    printf '%s\n' "$rootfs" > "$STATE/cts/$id/rootfs_path"
+    echo running > "$STATE/cts/$id/status"
+    exit 0
+    ;;
+  start)
+    [[ -d "$STATE/cts/${1:-}" ]] && echo running > "$STATE/cts/${1:-}/status"
+    exit 0
+    ;;
+  stop)
+    if [[ -f "$STATE/cts/${1:-}/status" ]]; then
+      echo stopped > "$STATE/cts/${1:-}/status"
+    fi
+    exit 0
+    ;;
+  destroy)
+    rm -rf "${STATE:?}/cts/${1:-}"
+    exit 0
+    ;;
+  exec)
+    id="${1:-}"
+    shift || true
+    [[ "${1:-}" == "--" ]] && shift
+    [[ -n "${1:-}" ]] || exit 1
+    printf '%s|%s\n' "$id" "$*" >> "$STATE/cts/$id/exec.log"
+    if [[ "$*" == *"rev-parse --short HEAD"* ]]; then
+      echo "abc1234"
+      exit 0
+    fi
+    cmd1="$1"
+    shift || true
+    case "$cmd1" in
+      tee)
+        path="${1:-}"
+        mkdir -p "$STATE/cts/$id/rootfs$(dirname "$path")"
+        cat > "$STATE/cts/$id/rootfs$path"
+        exit 0
+        ;;
+      mkdir)
+        while (($#)); do
+          if [[ "$1" != -* ]]; then
+            mkdir -p "$STATE/cts/$id/rootfs$1"
+          fi
+          shift
+        done
+        exit 0
+        ;;
+      cat)
+        path="${1:-}"
+        f="$STATE/cts/$id/rootfs$path"
+        if [[ -f "$f" ]]; then
+          cat "$f"
+          exit 0
+        fi
+        exit 1
+        ;;
+      systemctl)
+        action="${1:-}"
+        svc="${2:-}"
+        case "$action" in
+          is-active)
+            [[ -f "$STATE/cts/$id/service_active" ]] && exit 0
+            exit 3
+            ;;
+          status)
+            if [[ -f "$STATE/cts/$id/service_active" ]]; then
+              printf '● %s.service - EuConform (mock)\n   Active: active (running)\n' "$svc"
+              exit 0
+            fi
+            printf '● %s.service - EuConform (mock)\n   Active: inactive (dead)\n' "$svc"
+            exit 3
+            ;;
+          start|restart|enable)
+            touch "$STATE/cts/$id/service_active"
+            exit 0
+            ;;
+          daemon-reload|disable)
+            exit 0
+            ;;
+        esac
+        exit 0
+        ;;
+      ip)
+        printf '2: eth0    inet %s/24 brd 10.120.5.255 scope global eth0\n' "$CT_IP"
+        exit 0
+        ;;
+      git)
+        if [[ "$*" == *rev-parse* ]]; then
+          echo "abc1234"
+        fi
+        exit 0
+        ;;
+      test)
+        exit 0
+        ;;
+      chmod|chown)
+        exit 0
+        ;;
+      journalctl)
+        printf 'mock journalctl: %s\n' "$*"
+        exit 0
+        ;;
+      *)
+        exit 0
+        ;;
+    esac
+    ;;
+  *)
+    exit 0
+    ;;
+esac
