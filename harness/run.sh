@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  EuConform-Proxmox Mock-Harness (kein Proxmox-Host nötig)
+#  EUConformServer Mock-Harness (kein Proxmox-Host nötig)
 #  Testet install/euconform.sh End-to-End gegen gemockte Proxmox-Befehle
 #  (pct/pvesh/pveam/pvesm/qm/curl). Der Installer läuft ECHT; nur die
 #  Host-Kommandos und die Container-Innenseite werden aufgezeichnet/emuliert.

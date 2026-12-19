@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  EuConform – One-Click-Installer (Proxmox VE)
-#  https://github.com/HatchetMan111/EuConform-Proxmox
+#  https://github.com/HatchetMan111/EUConformServer
 #
 #  Erstellt einen unprivilegierten LXC-Container (Debian 13/12) und installiert
 #  darin EuConform (https://github.com/Hiepler/EuConform, MIT/EUPL-1.2): ein
@@ -17,7 +17,7 @@
 #  CLI-Funktion und nicht Teil dieser Web-Instanz.
 #
 #  Installation (auf dem Proxmox-Host als root):
-#    bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)"
+#    bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EUConformServer/main/install/euconform.sh)"
 #
 #  Mit Optionen (direkt hinter dem schließenden Anführungszeichen):
 #    ... " --id 214 --memory 4096 --port 3001
@@ -50,7 +50,7 @@ APP_USER="${APP_SLUG}"
 WEB_SUBDIR="apps/web"
 HEALTH_PATH="/"                  # Upstream hat keinen /health-Endpunkt; "/" liefert 200
 
-ONE_LINER='bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)"'
+ONE_LINER='bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EUConformServer/main/install/euconform.sh)"'
 
 # Container
 CT_ID="${CTID:-}"                # leer = automatisch (nächste freie ID)

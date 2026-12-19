@@ -1,4 +1,4 @@
-# EuConform-Proxmox
+# EUConformServer
 
 One-Click-Installer für **[EuConform](https://github.com/Hiepler/EuConform)** (MIT/EUPL-1.2) auf **Proxmox VE** – ein Open-Source-Toolkit für EU-AI-Act-Compliance (Risikoklassifizierung nach Art. 5/6/Annex III, Evidence-Format, Bias-Evidenz-Prüfung).
 
@@ -7,20 +7,20 @@ Der Installer legt einen unprivilegierten LXC-Container (Debian 13/12) an, insta
 ## Installation (auf dem Proxmox-Host als root)
 
 ```bash
-bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)"
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EUConformServer/main/install/euconform.sh)"
 ```
 
 Mit Optionen direkt hinter dem schließenden Anführungszeichen:
 
 ```bash
-bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)" --id 104 --memory 4096 --port 3001
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EUConformServer/main/install/euconform.sh)" --id 104 --memory 4096 --port 3001
 ```
 
 Nicht-interaktiv (Automation):
 
 ```bash
 CTID=104 CPU=2 RAM=4096 DISK=10 STORAGE=local-lvm \
-bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)" --non-interactive
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EUConformServer/main/install/euconform.sh)" --non-interactive
 ```
 
 > **Hinweis:** Das Script ist selbstständig und verwendet kein Docker. Es ist für Proxmox VE 8/9 gedacht. Vorher Backup/Snapshot der bestehenden CTs/VMs bzw. der PVE-Konfiguration anlegen.
@@ -95,13 +95,13 @@ Umgebungsvariablen: `CTID CPU RAM DISK SWAP UNPRIV BRIDGE STATIC_IP GATEWAY STOR
 
 ```bash
 # Update (Git-Ref + pnpm install + Next.js-Build + Service-Restart)
-bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)" --update --id 104
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EUConformServer/main/install/euconform.sh)" --update --id 104
 
 # Status (Container, Service, HTTP, Version)
-bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)" --status --id 104
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EUConformServer/main/install/euconform.sh)" --status --id 104
 
 # Deinstallation (Container + alles darin, nicht umkehrbar)
-bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform-Proxmox/main/install/euconform.sh)" --uninstall --id 104 --yes
+bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EUConformServer/main/install/euconform.sh)" --uninstall --id 104 --yes
 ```
 
 - `--update` ohne `--id` findet die Installation über den Hostnamen `euconform`.
@@ -147,7 +147,7 @@ bash -c "$(wget -qLO - https://raw.githubusercontent.com/HatchetMan111/EuConform
 ## Repo-Struktur
 
 ```
-EuConform-Proxmox/
+EUConformServer/
 ├── install/euconform.sh       # Host-Installer (Ziel des One-Liners)
 ├── deploy/euconform.service   # systemd-Unit (Spiegel der im Installer erzeugten Unit)
 ├── harness/run.sh             # Mock-Harness
